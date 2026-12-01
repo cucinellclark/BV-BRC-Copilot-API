@@ -222,6 +222,56 @@ async function setSessionExecutionMode(sessionId, userId, mode) {
   }
 }
 
+/**
+ * Chat mode of a session (prototype, service-builder branch).
+ *
+ * 'normal' (default): the router picks the agent.  'builder': every turn goes
+ * to the pipeline builder agent (service_builder) unless the request already
+ * names an agent (a Yes replay, a plan action, an answer to that agent's
+ * questions).  Set by the chat's Builder button; stored on
+ * chat_sessions.chat_mode, a missing field is normal.  Like execution_mode,
+ * the gateway reads it from the session on every turn.
+ */
+const CHAT_MODES = ['normal', 'builder'];
+const DEFAULT_CHAT_MODE = 'normal';
+const BUILDER_AGENT = 'service_builder';
+
+function isValidChatMode(mode) {
+  return CHAT_MODES.includes(mode);
+}
+
+function normalizeChatMode(mode) {
+  return mode === 'builder' ? 'builder' : DEFAULT_CHAT_MODE;
+}
+
+/**
+ * The agent a turn is pinned to: the request's own target wins, then the
+ * builder for a builder-mode session, else none (the router decides).
+ */
+function targetAgentForTurn(requestedTarget, chatMode) {
+  if (requestedTarget) return requestedTarget;
+  return normalizeChatMode(chatMode) === 'builder' ? BUILDER_AGENT : null;
+}
+
+async function setSessionChatMode(sessionId, userId, mode) {
+  if (!isValidChatMode(mode)) {
+    throw new LLMServiceError(`Invalid chat mode: ${mode}`);
+  }
+  try {
+    const db = await connectToDatabase();
+    const chatCollection = db.collection('chat_sessions');
+    return await chatCollection.updateOne(
+      { session_id: sessionId, user_id: userId },
+      { $set: { chat_mode: mode, last_modified: new Date() } }
+    );
+  } catch (error) {
+    if (error instanceof LLMServiceError) {
+      throw error;
+    }
+    throw new LLMServiceError('Failed to update session chat mode', error);
+  }
+}
+
 async function updateSessionTitle(sessionId, userId, title) {
   try {
     const db = await connectToDatabase();
@@ -766,6 +816,11 @@ module.exports = {
   setSessionExecutionMode,
   isValidExecutionMode,
   normalizeExecutionMode,
+  setSessionChatMode,
+  isValidChatMode,
+  normalizeChatMode,
+  targetAgentForTurn,
+  BUILDER_AGENT,
   EXECUTION_MODES,
   DEFAULT_EXECUTION_MODE,
   deleteSession,

@@ -16,6 +16,9 @@ const {
   setSessionExecutionMode,
   isValidExecutionMode,
   normalizeExecutionMode,
+  setSessionChatMode,
+  isValidChatMode,
+  normalizeChatMode,
   deleteSession,
   registerChatSession,
   addWorkflowIdToSession,
@@ -178,6 +181,7 @@ router.post('/copilot-agent', requireAuth, requireSessionOwner, async (req, res)
             files = null,
             pdfs = null,
             execution_mode = null,
+            chat_mode = null,
             execute_once = false,
             target_agent = null,
             replay_actions = null,
@@ -207,6 +211,21 @@ router.post('/copilot-agent', requireAuth, requireSessionOwner, async (req, res)
                     await setSessionExecutionMode(session_id, user_id, execution_mode);
                 } catch (err) {
                     logger.warn('Failed to persist execution_mode before turn', { error: err.message });
+                }
+            }
+        }
+
+        // Chat-mode write-through (Builder button), same reasoning as above.
+        if (chat_mode !== null && chat_mode !== undefined) {
+            if (!isValidChatMode(chat_mode)) {
+                return res.status(400).json({ message: `Invalid chat_mode: ${chat_mode}` });
+            }
+            if (session_id && save_chat) {
+                try {
+                    await registerChatSession(session_id, user_id);
+                    await setSessionChatMode(session_id, user_id, chat_mode);
+                } catch (err) {
+                    logger.warn('Failed to persist chat_mode before turn', { error: err.message });
                 }
             }
         }
@@ -476,6 +495,7 @@ router.post('/copilot-agent', requireAuth, requireSessionOwner, async (req, res)
                 // Only consulted for ephemeral (save_chat:false) turns,
                 // which have no session document to read the mode from.
                 execution_mode,
+                chat_mode,
                 // One-shot execute ("allow once"): this turn runs in execute
                 // mode; the stored session mode is not changed.
                 execute_once: execute_once === true,
@@ -701,6 +721,8 @@ router.get('/get-session-messages', requireAuth, requireSessionOwner, async (req
         const activeJobId = session?.active_job_id || null;
         // Plan/Execute toggle state — the frontend restores it on session switch.
         const executionMode = normalizeExecutionMode(session?.execution_mode);
+        // Builder button state (prototype), restored on session switch too.
+        const chatMode = normalizeChatMode(session?.chat_mode);
 
         if (!includeFiles) {
             const payload = {
@@ -708,7 +730,8 @@ router.get('/get-session-messages', requireAuth, requireSessionOwner, async (req
                 workflow_ids: workflowIds,
                 workflow_grid: workflowGrid,
                 active_job_id: activeJobId,
-                execution_mode: executionMode
+                execution_mode: executionMode,
+                chat_mode: chatMode
             };
             return res.status(200).json(payload);
         }
@@ -724,6 +747,7 @@ router.get('/get-session-messages', requireAuth, requireSessionOwner, async (req
             workflow_grid: workflowGrid,
             active_job_id: activeJobId,
             execution_mode: executionMode,
+            chat_mode: chatMode,
             session_files: sessionFiles.files,
             session_files_pagination: {
                 total: sessionFiles.total,
@@ -986,6 +1010,35 @@ router.post('/execution-question/answer', requireAuth, requireSessionOwner, asyn
     } catch (error) {
         logger.error('Failed to record execution question answer', { error: error.message });
         res.status(500).json({ message: 'Failed to record the answer', error: error.message });
+    }
+});
+
+/**
+ * Persist the Builder button (chat mode) for a chat session (prototype).
+ * Body: { session_id, chat_mode: 'normal' | 'builder' }
+ */
+router.post('/update-session-chat-mode', requireAuth, requireSessionOwner, async (req, res) => {
+    try {
+        const { session_id, chat_mode } = req.body;
+        const resolved = resolveUserId(req, req.body.user_id);
+        if (resolved.error) return res.status(resolved.status).json({ message: resolved.error });
+        const user_id = resolved.userId;
+
+        if (!session_id) {
+            return res.status(400).json({ message: 'session_id is required' });
+        }
+        if (!isValidChatMode(chat_mode)) {
+            return res.status(400).json({ message: 'chat_mode must be one of: normal, builder' });
+        }
+        await registerChatSession(session_id, user_id);
+        const updateResult = await setSessionChatMode(session_id, user_id, chat_mode);
+        if (updateResult.matchedCount === 0) {
+            return res.status(404).json({ message: 'Session not found or user not authorized' });
+        }
+        res.status(200).json({ session_id, chat_mode });
+    } catch (error) {
+        console.error('Error updating session chat mode:', error);
+        res.status(500).json({ message: 'Failed to update session chat mode', error: error.message });
     }
 });
 

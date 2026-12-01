@@ -25,6 +25,8 @@ const {
   addWorkflowIdToSession,
   getModelData,
   normalizeExecutionMode,
+  normalizeChatMode,
+  targetAgentForTurn,
   updatePlanInSession
 } = require('./dbUtils');
 const { buildConversationContext } = require('./memory/conversationContextService');
@@ -751,6 +753,7 @@ async function executeOrchestratorLoop(opts) {
     files = null,
     pdfs = null,
     execution_mode: requested_execution_mode = null,
+    chat_mode: requested_chat_mode = null,
     execute_once = false,
     target_agent = null,
     replay_actions = null,
@@ -975,6 +978,19 @@ async function executeOrchestratorLoop(opts) {
       : normalizeExecutionMode(requested_execution_mode);
   sessionLogger.info('Execution mode for turn', { execution_mode, execute_once: execute_once === true, ephemeral: !save_chat });
 
+  // Builder button (prototype): read from the session like execution_mode.
+  // A builder-mode session pins the pipeline builder agent, so the router
+  // never has to tell "build a tool chain" from "run a service".  A target
+  // the request already names (replay, plan action, answer to a question)
+  // wins.
+  const chat_mode = save_chat
+    ? normalizeChatMode(chatSession && chatSession.chat_mode)
+    : normalizeChatMode(requested_chat_mode);
+  const effective_target_agent = targetAgentForTurn(target_agent, chat_mode);
+  if (chat_mode !== 'normal') {
+    sessionLogger.info('Chat mode for turn', { chat_mode, target_agent: effective_target_agent });
+  }
+
   const orchestratorRequest = {
     query: query,
     model: model || null,
@@ -999,7 +1015,7 @@ async function executeOrchestratorLoop(opts) {
         ...item
       }))
     ],
-    target_agent: target_agent || null,
+    target_agent: effective_target_agent || null,
     ...(replay_actions ? { replay_actions } : {}),
     ...(prepared_actions ? { prepared_actions } : {}),
     // Treat 0 (or negative) as unlimited.
