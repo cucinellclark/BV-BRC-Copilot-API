@@ -7,7 +7,7 @@ const { validateReplayActions, REPLAYABLE_TOOLS } = require('../services/replayA
 
 describe('validateReplayActions', () => {
     test('accepts the three gated tools and strips extra fields', () => {
-        expect([...REPLAYABLE_TOOLS].sort()).toEqual(['create_group', 'edit_group', 'submit_gowe_job']);
+        expect([...REPLAYABLE_TOOLS].sort()).toEqual(['create_group', 'edit_group', 'modpipe_run_service', 'submit_gowe_job']);
         const out = validateReplayActions([
             { tool: 'edit_group', arguments: { group: 'g', group_type: 'genome_group', remove_ids: ['1.1'] },
               summary: "genome_group 'g': remove 1 (50 \u2192 49): 1.1", origin: 'x' },

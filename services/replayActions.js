@@ -10,7 +10,8 @@
 // the assistant prepared, not arbitrary tool calls.
 
 // edit_group asks even in Execute mode, so a replay is the only way it runs.
-const REPLAYABLE_TOOLS = new Set(['submit_gowe_job', 'create_group', 'edit_group']);
+// modpipe_run_service: a saved service run prepared by the pipeline builder (prototype).
+const REPLAYABLE_TOOLS = new Set(['submit_gowe_job', 'create_group', 'edit_group', 'modpipe_run_service']);
 const MAX_REPLAY_ACTIONS = 10;
 
 function isPlainObject(value) {
