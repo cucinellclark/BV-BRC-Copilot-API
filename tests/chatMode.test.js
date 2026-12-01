@@ -210,3 +210,19 @@ describe('POST /copilot-agent chat_mode write-through', () => {
         expect(res.status).toBe(400);
     });
 });
+
+describe("mapOrchestratorEvent('pipeline_ready')", () => {
+    test('emits the SSE event and persists a pipeline card on state', () => {
+        const { mapOrchestratorEvent } = require('../services/orchestratorClient');
+        const state = {};
+        const stream = {};
+        const card = { name: 'p', chain: 'trim:fastp -> asm:spades', check: { ok: true, errors: [], warnings: [] },
+                       pipeline: { schema: 'modpipe/pipeline/v1', steps: {} } };
+        mapOrchestratorEvent('pipeline_ready', { agent: 'service_builder', pipeline_card: card }, stream, state);
+        const sse = mockEmitSSE.mock.calls.find(c => c[1] === 'pipeline_ready');
+        expect(sse[0]).toBe(stream);
+        expect(sse[2].card).toEqual({ card_type: 'pipeline', card_payload: card });
+        expect(sse[2].agent).toBe('service_builder');
+        expect(state.card).toBe(sse[2].card);
+    });
+});

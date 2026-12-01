@@ -367,6 +367,24 @@ function mapOrchestratorEvent(eventType, eventData, responseStream, state) {
       break;
     }
 
+    // -- Pipeline builder (modpipe prototype) --
+    // The builder checked a pipeline.  The card persists on the assistant
+    // message; its Open in builder button loads the pipeline in the
+    // builder page (/app/ModularPipeline?from_chat=...).
+    case 'pipeline_ready': {
+      const pipelineCard = {
+        card_type: 'pipeline',
+        card_payload: eventData.pipeline_card || {}
+      };
+      emitSSE(responseStream, 'pipeline_ready', {
+        agent: eventData.agent || null,
+        card: pipelineCard,
+        timestamp: new Date().toISOString()
+      });
+      state.card = pipelineCard;
+      break;
+    }
+
     // -- Planning agent events --
     case 'ask_questions': {
       const clarificationCard = {
